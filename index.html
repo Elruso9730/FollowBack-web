@@ -196,7 +196,8 @@ const sumar = (clave, ns) => cambiar(clave, [...new Set([...datos[clave], ...ns]
 async function cargar(archivos) {
   const buscar = re => archivos.filter(a => re.test(a.name));
   const json = async a => JSON.parse(await a.text());
-  const usuarios = entradas => entradas.map(p => {
+  // Instagram a veces entrega la lista sola y a veces dentro de un objeto
+  const usuarios = archivo => (Array.isArray(archivo) ? archivo : Object.values(archivo || {}).find(Array.isArray) || []).map(p => {
     const d = (p.string_list_data || [])[0] || {};
     return limpiar(p.title || d.value || (d.href || "").replace(/\/$/, "").split("/").pop() || "");
   }).filter(valido);
@@ -205,7 +206,7 @@ async function cargar(archivos) {
   try {
     const followers = new Set();
     for (const a of fs) usuarios(await json(a)).forEach(n => followers.add(n));
-    const following = [...new Set(usuarios((await json(fg[0])).relationships_following))];
+    const following = [...new Set(usuarios(await json(fg[0])))];
     // Trae las listas de la versión en Python (solo si aquí están vacías)
     for (const [clave, re] of [["negra",/^blacklist\.txt$/i], ["eliminadas",/^eliminadas\.txt$/i], ["revisadas",/^revisadas\.txt$/i]]) {
       const a = buscar(re)[0];
