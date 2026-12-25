@@ -39,19 +39,29 @@ body.sinlista .barra,body.sinlista #buscar{display:none}
 #lista{padding-bottom:110px}
 #todos{min-width:175px}
 :root{color-scheme:dark}
+#abrirmenu,#fondo{display:none}
+body.vacio aside,body.vacio h2,body.vacio #abrirmenu,body.vacio #buscar,body.vacio .barra{display:none}
+.acciones-guia{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
 @media(max-width:720px){
-body{display:block;height:auto;min-height:100vh}
-aside{width:100%;padding:12px;gap:6px}
-h1{margin:0 4px 6px}
-nav{display:flex;overflow-x:auto;gap:6px}
-nav button{width:auto;flex:none;gap:8px;background:#2e2843;white-space:nowrap}
-#cargar{margin-top:0}
-main{padding:14px 12px}
-#lista{overflow:visible}
+body{height:100vh;height:100dvh;overflow:hidden}
+main{width:100%;height:100%;padding:10px 12px 0;gap:10px}
+.cabeza{display:flex;align-items:center;gap:10px}
+h2{font-size:20px}
+body:not(.vacio) #abrirmenu{display:block;font-size:20px;padding:6px 13px}
+aside{position:fixed;top:0;bottom:0;left:0;width:260px;z-index:20;overflow-y:auto;transform:translateX(-100%);visibility:hidden;transition:.2s}
+body.menu aside{transform:none;visibility:visible}
+body.menu #fondo{display:block;position:fixed;inset:0;background:#0009;z-index:15}
+aside button{flex:none}
+.barra{flex-wrap:nowrap;overflow-x:auto;flex:none}
+.barra button{flex:none}
+#lista{min-height:0}
 .fila{gap:8px;padding:10px 4px}
 .nombre{min-width:0}
 #acciones{left:8px;right:8px;max-width:calc(100% - 16px)}
 }
+.principal{display:block;width:100%;text-align:left;background:#7256f5;padding:20px;border-radius:14px;margin-bottom:12px;font-size:17px}
+.principal b{display:block;font-size:48px;line-height:1.1}.principal small{display:block;margin-top:6px;font-size:13px}
+.tarjetas b{font-size:22px}
 </style></head><body>
 <aside>
   <h1>FollowBack</h1>
@@ -64,10 +74,11 @@ main{padding:14px 12px}
   <input id="zip" type="file" accept=".zip" hidden>
   <input id="respaldo" type="file" accept=".json" hidden>
   <input id="carpeta" type="file" webkitdirectory hidden>
-  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.4.1</small>
+  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.5.0</small>
 </aside>
+<div id="fondo"></div>
 <main>
-  <h2 id="titulo"></h2>
+  <div class="cabeza"><button id="abrirmenu" aria-label="Abrir menú">☰</button><h2 id="titulo"></h2></div>
   <input id="buscar" placeholder="Buscar usuario…">
   <div class="barra">
     <button id="todos">Seleccionar todo</button>
@@ -87,7 +98,7 @@ main{padding:14px 12px}
 </main>
 <script>
 const $ = s => document.querySelector(s);
-const vistas = ["Resumen","No me siguen","Dejaron de seguirme","No sigo de vuelta","Nos seguimos","Sigo","Me siguen","Lista negra","Ya no existen"];
+const vistas = ["Resumen","No me siguen","Dejaron de seguirme","No sigo de vuelta","Nos seguimos","Seguidos","Seguidores","Lista negra","Cuentas eliminadas"];
 let datos = {followers:[], following:[], perdidos:[], negra:[], eliminadas:[], revisadas:[]};
 try { Object.assign(datos, JSON.parse(localStorage.getItem("datos") || "{}")); } catch {}
 let vista = "Resumen", sel = new Set(), historial = [];
@@ -100,13 +111,13 @@ function lista(v) {
   if (v === "Resumen") return [];
   const F = new Set(datos.followers), S = new Set(datos.following);
   const N = new Set(datos.negra), X = new Set(datos.eliminadas);
-  if (v === "Ya no existen") return [...X];
+  if (v === "Cuentas eliminadas") return [...X];
   const base = {
     "No me siguen": datos.following.filter(n => !F.has(n) && !N.has(n)),
     "Dejaron de seguirme": datos.perdidos.filter(n => !N.has(n)),
     "No sigo de vuelta": datos.followers.filter(n => !S.has(n) && !N.has(n)),
     "Nos seguimos": datos.following.filter(n => F.has(n)),
-    "Sigo": datos.following, "Me siguen": datos.followers, "Lista negra": datos.negra
+    "Seguidos": datos.following, "Seguidores": datos.followers, "Lista negra": datos.negra
   }[v];
   return base.filter(n => !X.has(n));
 }
@@ -117,9 +128,9 @@ function botones() {
   document.querySelectorAll("[data-a]").forEach(b => b.hidden = !sel.size);
   if (sel.size > 1) $('[data-a="abrir"]').hidden = true;
   if (vista === "Lista negra") $('[data-a="negra"]').hidden = true;
-  if (vista === "Ya no existen") $('[data-a="eliminadas"]').hidden = true;
+  if (vista === "Cuentas eliminadas") $('[data-a="eliminadas"]').hidden = true;
   if (!datos.revisadas.some(n => sel.has(n))) $('[data-a="quitar"]').hidden = true;
-  if (!["Lista negra","Ya no existen"].includes(vista))
+  if (!["Lista negra","Cuentas eliminadas"].includes(vista))
     $('[data-a="restaurar"]').hidden = true;
   $("#agregar").hidden = vista !== "Lista negra";
   $("#todos").textContent = sel.size ? `Quitar selección (${sel.size})` : "Seleccionar todo";
@@ -131,6 +142,7 @@ function pintar() {
   $("#titulo").textContent = vista;
   const sinDatos = !datos.following.length && !datos.followers.length;
   document.body.classList.toggle("sinlista", sinDatos || vista === "Resumen");
+  document.body.classList.toggle("vacio", sinDatos);
   if (sinDatos) return void ($("#lista").innerHTML = guia);
   if (vista === "Resumen") return void ($("#lista").innerHTML = resumen());
   const R = new Set(datos.revisadas);
@@ -148,17 +160,19 @@ const guia = `<div class="guia"><h2>Bienvenido a FollowBack</h2><p><a class="enl
 <li>Elige <b>Exportar al dispositivo</b>.</li>
 <li>Personaliza: solo <b>Seguidores y seguidos</b>, desde el principio, formato <b>JSON</b>.</li>
 <li>Inicia la exportación y espera el correo de Instagram.</li>
-<li>Descarga el .zip y cárgalo con el botón, sin descomprimirlo.</li></ol><p>No pide tu contraseña y tus datos se quedan en tu dispositivo. No está afiliada a Instagram ni a Meta. Todos los derechos reservados.</p></div>`;
+<li>Descarga el .zip y cárgalo con el botón, sin descomprimirlo.</li></ol><div class="acciones-guia"><button class="main" data-clic="cargar">Cargar .zip de Instagram</button><button data-clic="restaurarR">Importar respaldo</button></div><p>No pide tu contraseña y tus datos se quedan en tu dispositivo. No está afiliada a Instagram ni a Meta. Todos los derechos reservados.</p></div>`;
 
 function resumen() {
   const S = new Set(datos.following);
-  const tarjetas = [["Sigues", datos.following.length], ["Te siguen", datos.followers.length],
-    ["Mutuos", datos.followers.filter(n => S.has(n)).length], ["No te siguen", lista("No me siguen").length]];
+  const tarjetas = [["Seguidos", datos.following.length], ["Seguidores", datos.followers.length],
+    ["Mutuos", datos.followers.filter(n => S.has(n)).length]];
+  const faltan = lista("No me siguen").length;
   const h = datos.cargas || [], max = Math.max(1, ...h.flatMap(c => [c.sigo, c.siguen]));
   const barra = (t, v, color) => `<i style="width:${v / max * 100}%;background:${color}">${t}: ${v}</i>`;
-  return `<div class="tarjetas">${tarjetas.map(([t, v]) => `<div class="tarjeta"><b>${v}</b>${t}</div>`).join("")}</div>
+  return `<button class="principal" data-ir="No me siguen"><b>${faltan}</b>no te siguen de vuelta<small>de las ${datos.following.length} cuentas en seguidos · Ver lista →</small></button>
+  <div class="tarjetas">${tarjetas.map(([t, v]) => `<div class="tarjeta"><b>${v}</b>${t}</div>`).join("")}</div>
   <h3>Cambios entre descargas</h3>` + h.map(c => `<div class="carga"><span>${c.fecha}</span><div>
-  ${barra("Sigues", c.sigo, "#7256f5")}${barra("Te siguen", c.siguen, "#2f8f6b")}</div></div>`).join("");
+  ${barra("Seguidos", c.sigo, "#7256f5")}${barra("Seguidores", c.siguen, "#2f8f6b")}</div></div>`).join("");
 }
 
 // Lee un .zip sin librerías: solo saca los archivos que la app necesita
@@ -248,6 +262,8 @@ $("#menu").onclick = e => { const b = e.target.closest("button"); if (b) { vista
 $("#buscar").oninput = () => { sel.clear(); pintar(); };
 $("#lista").onchange = e => { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); botones(); };
 $("#lista").onclick = e => {
+  const ir = e.target.closest("[data-ir]");
+  if (ir) { vista = ir.dataset.ir; sel.clear(); return pintar(); }
   if (e.target.dataset.abrir) return abrir([e.target.dataset.abrir]);
   const fila = e.target.closest(".fila");
   if (!fila || e.target.matches("input")) return;
@@ -273,7 +289,7 @@ document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
   }
   else if (a === "quitar") cambiar("revisadas", datos.revisadas.filter(n => !sel.has(n)));
   else if (a === "restaurar") {
-    const clave = {"Lista negra":"negra", "Ya no existen":"eliminadas"}[vista] || "revisadas";
+    const clave = {"Lista negra":"negra", "Cuentas eliminadas":"eliminadas"}[vista] || "revisadas";
     cambiar(clave, datos[clave].filter(n => !sel.has(n)));
   } else sumar(a, ns);
 });
@@ -296,6 +312,11 @@ const acciones = document.createElement("div");
 acciones.id = "acciones";
 acciones.append(...document.querySelectorAll("[data-a]"));
 document.body.append(acciones);
+// Menú lateral en el celular y botones de la bienvenida
+$("#abrirmenu").onclick = () => document.body.classList.add("menu");
+$("#fondo").onclick = () => document.body.classList.remove("menu");
+document.querySelector("aside").addEventListener("click", e => { if (e.target.closest("button")) document.body.classList.remove("menu"); });
+$("#lista").addEventListener("click", e => { const id = e.target.dataset.clic; if (id) $("#" + id).click(); });
 pintar();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script></body></html>
