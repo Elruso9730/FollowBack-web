@@ -77,7 +77,10 @@ input[type=checkbox]{width:22px;height:22px;flex:none}
 #acciones button{padding:6px;font-size:13px}
 }
 @media(hover:none){button:hover{filter:none}.fila:hover{background:none}.fila:has(input:checked){background:#2e2654}button:active{filter:brightness(1.3)}}
+#cargando{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#14111fdd;font-size:18px}
+#cargando[hidden]{display:none}
 </style></head><body>
+<div id="cargando" role="status" hidden>⏳ Importando, espera un momento…</div>
 <aside>
   <h1>FollowBack</h1>
   <nav id="menu"></nav>
@@ -89,7 +92,7 @@ input[type=checkbox]{width:22px;height:22px;flex:none}
   <input id="zip" type="file" accept=".zip" hidden>
   <input id="respaldo" type="file" accept=".json" hidden>
   <input id="carpeta" type="file" webkitdirectory hidden>
-  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.5.1</small>
+  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.6.0</small>
 </aside>
 <div id="fondo"></div>
 <main>
@@ -219,42 +222,65 @@ async function leerZip(zip) {
   }
   return archivos;
 }
-const cargarZip = z => leerZip(z).then(cargar).catch(e => alert(e.message));
 
 const abrir = ns => ns.forEach(n => window.open(`https://www.instagram.com/${n}/`, "_blank", "noopener"));
+const LISTAS = ["followers","following","perdidos","negra","eliminadas","revisadas"];
+// Guarda primero y cambia después: si algo falla, quedan los datos de antes
+function aplicar(nuevo) {
+  localStorage.setItem("datos", JSON.stringify(nuevo));
+  datos = nuevo; historial = []; sel.clear(); $("#buscar").value = ""; pintar();
+}
+
+let ocupado = false;
+async function importar(tarea) {
+  if (ocupado) return;
+  ocupado = true; $("#cargando").hidden = false;
+  let fallo;
+  try { await new Promise(r => setTimeout(r, 50)); await tarea(); }
+  catch (e) { fallo = e; }
+  finally { ocupado = false; $("#cargando").hidden = true; }
+  if (fallo) alert(`No se pudo importar. Tus datos anteriores no cambiaron.\n\nDetalle: ${fallo.message}`);
+}
+const cargarZip = z => importar(async () => cargar(await leerZip(z)));
+
+async function cargar(archivos) {
+  const buscar = re => archivos.filter(a => re.test(a.name));
+  const usuarios = async a => {
+    let json;
+    try { json = JSON.parse(await a.text()); } catch { throw new Error(`El archivo ${a.name} está dañado o no es JSON.`); }
+    // Instagram a veces entrega la lista sola y a veces dentro de un objeto
+    const items = Array.isArray(json) ? json : Object.values(json || {}).find(Array.isArray);
+    if (!items) throw new Error(`El archivo ${a.name} no tiene el formato esperado.`);
+    const nombres = items.map(p => {
+      const d = p?.string_list_data?.[0] || {};
+      return limpiar(p?.title || d.value || (d.href || "").replace(/\/$/, "").split("/").pop() || "");
+    }).filter(valido);
+    if (items.length && !nombres.length) throw new Error(`No encontré usuarios en ${a.name}.`);
+    return nombres;
+  };
+  const fs = buscar(/^followers.*\.json$/i), fg = buscar(/^following\.json$/i);
+  if (!fs.length || !fg.length) throw new Error("Faltan archivos. Revisa que hayas pedido la descarga en formato JSON.");
+  const followers = new Set();
+  for (const a of fs) (await usuarios(a)).forEach(n => followers.add(n));
+  const following = [...new Set(await usuarios(fg[0]))];
+  const nuevo = {...datos, followers: [...followers], following};
+  // Trae las listas de la versión en Python (solo si aquí están vacías)
+  for (const [clave, re] of [["negra",/^blacklist\.txt$/i], ["eliminadas",/^eliminadas\.txt$/i], ["revisadas",/^revisadas\.txt$/i]]) {
+    const a = buscar(re)[0];
+    if (a && !nuevo[clave].length) nuevo[clave] = (await a.text()).split(/\r?\n/).map(limpiar).filter(valido);
+  }
+  nuevo.perdidos = [...new Set([...datos.perdidos, ...datos.followers])].filter(n => !followers.has(n));
+  const carga = {fecha: new Date().toLocaleDateString("es-MX"), sigo: following.length, siguen: followers.size};
+  const ultima = (datos.cargas || []).at(-1);
+  if (!ultima || ultima.sigo !== carga.sigo || ultima.siguen !== carga.siguen) nuevo.cargas = [...(datos.cargas || []), carga].slice(-12);
+  aplicar(nuevo);
+}
+
 function cambiar(clave, valores) {
   historial.push([clave, datos[clave]]);
   datos[clave] = valores; sel.clear(); guardar(); pintar();
 }
 const sumar = (clave, ns) => cambiar(clave, [...new Set([...datos[clave], ...ns])]);
-
-async function cargar(archivos) {
-  const buscar = re => archivos.filter(a => re.test(a.name));
-  const json = async a => JSON.parse(await a.text());
-  // Instagram a veces entrega la lista sola y a veces dentro de un objeto
-  const usuarios = archivo => (Array.isArray(archivo) ? archivo : Object.values(archivo || {}).find(Array.isArray) || []).map(p => {
-    const d = (p.string_list_data || [])[0] || {};
-    return limpiar(p.title || d.value || (d.href || "").replace(/\/$/, "").split("/").pop() || "");
-  }).filter(valido);
-  const fs = buscar(/^followers.*\.json$/i), fg = buscar(/^following\.json$/i);
-  if (!fs.length || !fg.length) return alert("No encontré los archivos. Revisa que hayas pedido la descarga en formato JSON.");
-  try {
-    const followers = new Set();
-    for (const a of fs) usuarios(await json(a)).forEach(n => followers.add(n));
-    const following = [...new Set(usuarios(await json(fg[0])))];
-    // Trae las listas de la versión en Python (solo si aquí están vacías)
-    for (const [clave, re] of [["negra",/^blacklist\.txt$/i], ["eliminadas",/^eliminadas\.txt$/i], ["revisadas",/^revisadas\.txt$/i]]) {
-      const a = buscar(re)[0];
-      if (a && !datos[clave].length) datos[clave] = (await a.text()).split(/\r?\n/).map(limpiar).filter(valido);
-    }
-    datos.perdidos = [...new Set([...datos.perdidos, ...datos.followers.filter(n => !followers.has(n))])].filter(n => !followers.has(n));
-    Object.assign(datos, {followers:[...followers], following});
-    const carga = {fecha: new Date().toLocaleDateString("es-MX"), sigo: following.length, siguen: followers.size};
-    const ultima = (datos.cargas || []).at(-1);
-    if (!ultima || ultima.sigo !== carga.sigo || ultima.siguen !== carga.siguen) datos.cargas = [...(datos.cargas || []), carga].slice(-12);
-    historial = []; sel.clear(); guardar(); pintar();
-  } catch (e) { alert("No se pudo leer un archivo: " + e.message); }
-}
 
 $("#cargar").onclick = () => $("#zip").click();
 $("#quitardatos").onclick = () => {
@@ -269,15 +295,32 @@ document.ondrop = e => { e.preventDefault(); const z = e.dataTransfer.files[0]; 
 const bajar = (nombre, texto) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([texto])); a.download = nombre; a.click(); };
 $("#respaldar").onclick = () => bajar("followback-respaldo.json", JSON.stringify(datos));
 $("#restaurarR").onclick = () => $("#respaldo").click();
-$("#respaldo").onchange = async e => {
-  try {
-    const d = JSON.parse(await e.target.files[0].text());
-    for (const k of ["negra","eliminadas","revisadas"]) datos[k] = [...new Set([...datos[k], ...(d[k] || []).filter(valido)])];
-    guardar(); pintar(); alert("Respaldo importado.");
-  } catch { alert("Ese archivo no es un respaldo válido."); }
-  e.target.value = "";
+// Revisa todo el respaldo antes de tocar los datos actuales
+async function importarRespaldo(archivo) {
+  const malo = () => { throw new Error("Ese archivo no es un respaldo válido de FollowBack."); };
+  let d;
+  try { d = JSON.parse(await archivo.text()); } catch { malo(); }
+  if (!d || typeof d !== "object" || Array.isArray(d) || ![...LISTAS, "cargas"].some(k => k in d)) malo();
+  const nuevo = {...datos};
+  for (const k of LISTAS) if (k in d) {
+    if (!Array.isArray(d[k]) || !d[k].every(n => typeof n === "string" && valido(n))) malo();
+    nuevo[k] = [...new Set(d[k])];
+  }
+  if ("cargas" in d) {
+    const num = n => Number.isInteger(n) && n >= 0;
+    if (!Array.isArray(d.cargas) || !d.cargas.every(c => c && /^[\d\/.\- ]+$/.test(c.fecha) && num(c.sigo) && num(c.siguen))) malo();
+    nuevo.cargas = d.cargas.map(({fecha, sigo, siguen}) => ({fecha, sigo, siguen})).slice(-12);
+  }
+  const hayDatos = [...LISTAS, "cargas"].some(k => datos[k]?.length);
+  if (hayDatos && !confirm("Importar el respaldo REEMPLAZARÁ tus datos actuales (listas e historial). ¿Continuar?")) return;
+  aplicar(nuevo);
+  alert("Respaldo importado.");
+}
+$("#respaldo").onchange = e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (f) importar(() => importarRespaldo(f));
 };
-$("#carpeta").onchange = e => { cargar([...e.target.files]); e.target.value = ""; };
+$("#carpeta").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) importar(() => cargar(fs)); };
 $("#menu").onclick = e => { const b = e.target.closest("button"); if (b) { vista = b.dataset.v; sel.clear(); $("#buscar").value = ""; pintar(); } };
 $("#buscar").oninput = () => { sel.clear(); pintar(); };
 $("#lista").onchange = e => { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); botones(); };
@@ -301,7 +344,12 @@ $("#cinco").onclick = () => {
 document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
   const ns = [...sel], a = b.dataset.a;
   if (!ns.length) return alert("Primero marca una o más cuentas.");
-  if (a === "abrir") { if (ns.length <= 10 || confirm(`¿Abrir ${ns.length} pestañas?`)) abrir(ns); }
+  if (a === "abrir") {
+    const MAX = 10;
+    const aviso = ns.length > MAX ? `Seleccionaste ${ns.length} cuentas. Para no saturar tu equipo solo se abren ${MAX} a la vez.\n\n¿Abrir las primeras ${MAX}?`
+      : ns.length > 1 ? `Se abrirán ${ns.length} pestañas. ¿Continuar?` : "";
+    if (!aviso || confirm(aviso)) abrir(ns.slice(0, MAX));
+  }
   else if (a === "copiar") {
     navigator.clipboard.writeText(ns.map(n => "@" + n).join("\n"))
       .then(() => { b.textContent = "✓ Copiado"; setTimeout(() => b.textContent = "Copiar", 1500); })
