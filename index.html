@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14111f"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png"><title>FollowBack</title>
 <style>
 *{box-sizing:border-box;margin:0}
@@ -62,6 +62,21 @@ aside button{flex:none}
 .principal{display:block;width:100%;text-align:left;background:#7256f5;padding:20px;border-radius:14px;margin-bottom:12px;font-size:17px}
 .principal b{display:block;font-size:48px;line-height:1.1}.principal small{display:block;margin-top:6px;font-size:13px}
 .tarjetas b{font-size:22px}
+@media(max-width:720px){
+main{padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left))}
+aside{padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom));width:min(280px,85vw)}
+button{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#abrirmenu{min-width:44px}
+#buscar{font-size:16px}
+.barra{scrollbar-width:none}
+.fila{min-height:64px}
+.fila button{flex:none}
+input[type=checkbox]{width:22px;height:22px;flex:none}
+#lista{overscroll-behavior:contain;padding-bottom:calc(190px + env(safe-area-inset-bottom))}
+#acciones{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-width:none;margin:0;display:grid;grid-template-columns:repeat(3,1fr)}
+#acciones button{padding:6px;font-size:13px}
+}
+@media(hover:none){button:hover{filter:none}.fila:hover{background:none}.fila:has(input:checked){background:#2e2654}button:active{filter:brightness(1.3)}}
 </style></head><body>
 <aside>
   <h1>FollowBack</h1>
@@ -74,7 +89,7 @@ aside button{flex:none}
   <input id="zip" type="file" accept=".zip" hidden>
   <input id="respaldo" type="file" accept=".json" hidden>
   <input id="carpeta" type="file" webkitdirectory hidden>
-  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.5.0</small>
+  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.5.1</small>
 </aside>
 <div id="fondo"></div>
 <main>
@@ -125,6 +140,7 @@ const visibles = () => lista(vista).filter(n => n.includes(limpiar($("#buscar").
 
 // Los botones de selección solo salen cuando hay cuentas marcadas
 function botones() {
+  marcar();
   document.querySelectorAll("[data-a]").forEach(b => b.hidden = !sel.size);
   if (sel.size > 1) $('[data-a="abrir"]').hidden = true;
   if (vista === "Lista negra") $('[data-a="negra"]').hidden = true;
@@ -135,6 +151,9 @@ function botones() {
   $("#agregar").hidden = vista !== "Lista negra";
   $("#todos").textContent = sel.size ? `Quitar selección (${sel.size})` : "Seleccionar todo";
 }
+
+// Deja cada casilla igual que la selección guardada (Safari puede conservar la marca vieja)
+const marcar = () => document.querySelectorAll("#lista input").forEach(c => c.checked = sel.has(c.value));
 
 function pintar() {
   botones();
@@ -148,10 +167,11 @@ function pintar() {
   const R = new Set(datos.revisadas);
   const vacio = datos.following.length ? "No hay cuentas aquí." : "Carga la carpeta donde están followers_1.json y following.json.";
   $("#lista").innerHTML = visibles().map(n => `<div class="fila">
-    <input type="checkbox" value="${n}" ${sel.has(n) ? "checked" : ""} aria-label="Seleccionar ${n}">
+    <input type="checkbox" autocomplete="off" value="${n}" ${sel.has(n) ? "checked" : ""} aria-label="Seleccionar ${n}">
     <div class="avatar" style="background:hsl(${[...n].reduce((a,c) => a + c.charCodeAt(0), 0) * 7 % 360} 45% 40%)">${n[0]}</div>
     <span class="nombre">@${n}</span>${R.has(n) ? '<span class="visto">✓ Revisada</span>' : ""}
     <button data-abrir="${n}">Ver perfil</button></div>`).join("") || `<p class="vacio">${vacio}</p>`;
+  marcar();
 }
 
 const guia = `<div class="guia"><h2>Bienvenido a FollowBack</h2><p><a class="enlace" href="https://accountscenter.instagram.com/info_and_permissions/dyi" target="_blank">Abrir la página de descarga de Instagram</a></p><ol>
@@ -238,7 +258,7 @@ async function cargar(archivos) {
 
 $("#cargar").onclick = () => $("#zip").click();
 $("#quitardatos").onclick = () => {
-  if (!confirm("¿Quitar los datos cargados de la app? Tus archivos en la PC no se borran. Se conservan tu lista negra, revisadas y eliminadas.")) return;
+  if (!confirm("¿Quitar los datos cargados de la app? Tus archivos descargados no se borran. Se conservan tu lista negra, revisadas y eliminadas.")) return;
   Object.assign(datos, {followers:[], following:[], perdidos:[], cargas:[]});
   historial = []; sel.clear(); vista = "Resumen"; $("#buscar").value = ""; guardar(); pintar();
 };
