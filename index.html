@@ -88,6 +88,8 @@ nav button{border-color:#332c4f;margin-bottom:2px}
 #aviso{margin:auto;width:min(360px,88vw);padding:22px;border-radius:16px;border:1px solid #6553a8;background:#1d192c;color:#f2effa;text-align:center;box-shadow:0 12px 40px #000a}
 #aviso::backdrop{background:#0009}
 #aviso b{display:block;font-size:30px}#aviso p{margin:12px 0 18px;white-space:pre-line;line-height:1.5;overflow-wrap:anywhere}
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style></head><body>
 <div id="cargando" role="status" hidden>⏳ Importando, espera un momento…</div>
 <dialog id="aviso"><b></b><p></p><form method="dialog"><button class="main">Entendido</button></form></dialog>
@@ -102,7 +104,7 @@ nav button{border-color:#332c4f;margin-bottom:2px}
   <input id="zip" type="file" accept=".zip" hidden>
   <input id="respaldo" type="file" accept=".json" hidden>
   <input id="carpeta" type="file" webkitdirectory hidden>
-  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.7.0</small>
+  <small id="version" style="text-align:center;color:#6f678a;font-size:11px;margin-top:6px">v1.7.1</small>
 </aside>
 <div id="fondo"></div>
 <main>
